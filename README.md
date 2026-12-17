@@ -4,7 +4,7 @@
 
 **[PICO 直接观看](https://ranger-xr.vercel.app/pico)**　·　**[Vision Pro 直接观看](https://ranger-xr.vercel.app/vision-pro)**　·　[电脑 / 手机全景预览](https://ranger-xr.vercel.app/)
 
-本项目是 [RANGER 2 原作](https://interstellar.lovegpt.me/) 的非官方 WebXR 适配。感谢原作者制作全景内容和原站播放器。
+本项目是 [RANGER 2](https://interstellar.lovegpt.me/) 的非官方 WebXR 适配。
 
 ## 第一次观看
 
@@ -106,3 +106,9 @@ Remove-Item Env:XR_URL, Env:XR_WARM
 PICO 路径会额外模拟指尖捏合与重复选择事件。`XR_WARM=1` 会先启动全景预览，再进入 VR。模拟测试无法验证真机的手部识别、解码性能、音画同步或佩戴体验。
 
 [WebKit 自然输入说明](https://webkit.org/blog/15162/introducing-natural-input-for-webxr-in-apple-vision-pro/) · [PICO WebXR 文档](https://developer.picoxr.com/document/web/webxr/overview/)
+
+## 致谢
+
+感谢 [paulwei（@coolish）](https://x.com/coolish) 创作 [RANGER 2](https://interstellar.lovegpt.me/)，让我们能从库珀的第一人称视角环顾驾驶舱，体验穿越黑洞的五分钟。RANGER XR 在原作的全景素材和投影算法基础上，加入了头显播放、头部追踪和手势控制。
+
+[阅读作者在 X 上发布的原帖（2026 年 12 月 17 日）](https://x.com/coolish/status/2133449115992506742)
