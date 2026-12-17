@@ -1,4 +1,4 @@
-﻿# RANGER XR
+# RANGER XR
 
 [打开 WebXR 播放器](https://ranger-xr.vercel.app/) · [原作 RANGER 2](https://interstellar.lovegpt.me/)
 
@@ -8,7 +8,9 @@
 
 1. 在头显浏览器中直接打开上方 HTTPS 链接。建议先选 4K H.264，面朝正前方点「进入 VR」并允许沉浸式访问。Vision Pro 建议使用 visionOS 2 或更新版本。无法使用沉浸模式时可点「全景预览」拖动观看。
 2. 低头约 45° 停留一秒唤出菜单。转头将白点对准按钮，停留 1.5 秒触发暂停、继续、跳转或水平校准，返回首页需 2 秒。移开取消，抬头收起。使用头部方向，无须眼动权限。支持 WebXR select 暂停和 squeeze 校准。
-3. Safari 优先原生 HLS，其他浏览器优先使用 hls.js。5.7K 和 8K 依赖 HEVC Main 10 解码能力及网络。黑屏或卡顿时请退回 4K 或 2K。重新加载页面会清除进度。
+3. 优先使用 hls.js，缺少可用的媒体源支持时回退到原生 HLS。5.7K 和 8K 依赖 HEVC Main 10 解码能力及网络。黑屏或卡顿时请退回 4K 或 2K。重新加载页面会清除进度。
+
+若有声音但黑屏，先在「全景预览」确认画面，再从控制栏进入 VR。可用 [2K 兼容模式](https://ranger-xr.vercel.app/?compat=1) 通过中间画布上传视频帧，或[单独测试原生 HLS](https://ranger-xr.vercel.app/?native=1)。中间画布会增加复制开销。
 
 ## 运行与部署
 

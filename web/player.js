@@ -4,6 +4,12 @@ let timeline
 const $=s=>document.querySelector(s)
 const canvas=$('canvas'),video=$('video'),menu=$('main'),bar=$('footer'),msg=$('#msg')
 const enter=$('#enter'),preview=$('#preview'),quality=$('#quality'),seek=$('input')
+const params=new URLSearchParams(location.search)
+const apple=/Apple/.test(navigator.vendor)
+const bridge=params.get('compat')==='1'
+if(bridge)quality.value='a2'
+const staging=bridge?document.createElement('canvas'):null
+const ctx=staging?.getContext('2d',{alpha:false})
 const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false})
 let session,layer,space,hls,source,mode='',dirty=true,pts=0,ready=false,yaw=0,pitch=0,center=0,recenter=true,notice
 let program,hud,resume=0
@@ -45,16 +51,25 @@ async function init(){
   preview.disabled=false
   const supported=await navigator.xr?.isSessionSupported('immersive-vr').catch(()=>false)
   enter.disabled=!supported
-  notice=supported?'单目全景 · 建议先试 4K，卡顿可切换 2K。':'当前浏览器未提供沉浸式 VR，可拖动预览。请用 PICO 浏览器打开本机地址。'
+  $('#goVR').hidden=!supported
+  notice=supported?'单目全景 · 建议先试 4K，卡顿可切换 2K。':'当前浏览器未提供沉浸式 VR，可拖动预览。请使用支持 WebXR 的头显浏览器。'
+  if(bridge)notice='兼容模式 · 请先试 2K 全景预览，再进入 VR。'
   msg.textContent=notice
 }
 function upload(){
-  if(video.readyState<2||video.seeking)return
+  if(video.readyState<2||video.seeking||!video.videoWidth||!video.videoHeight)return
   // Some immersive browsers suspend inline video frame callbacks.
-  if(!dirty && video.requestVideoFrameCallback && Math.abs(video.currentTime-pts)<.09)return
+  if((apple||bridge)&&!dirty&&Math.abs(video.currentTime-pts)<1/32)return
+  if(!apple&&!bridge&&!dirty && video.requestVideoFrameCallback && Math.abs(video.currentTime-pts)<.09)return
   if(!dirty || Math.abs(video.currentTime-pts)>.15)pts=video.currentTime
   dirty=false
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,video)
+  if(staging){
+    if(staging.width!==video.videoWidth||staging.height!==video.videoHeight){
+      staging.width=video.videoWidth;staging.height=video.videoHeight
+    }
+    ctx.drawImage(video,0,0)
+  }
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,staging||video)
   if(!ready&&gl.getError()!==gl.NO_ERROR)throw Error('视频纹理上传失败，请降低清晰度')
   ready=true
   const i=Math.min(timeline.fov.length-1,Math.round((video.requestVideoFrameCallback?pts:video.currentTime)*30))
@@ -89,9 +104,11 @@ function xrFrame(t,frame){
       const m=pose.transform.matrix
       center=-Math.atan2(m[8],m[10]);recenter=false
     }
+    // Keep WebKit's video copy off the opaque XR framebuffer.
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+    upload()
     gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer)
     gl.clear(gl.COLOR_BUFFER_BIT)
-    upload()
     for(const view of pose.views){
       const v=layer.getViewport(view),p=view.projectionMatrix
       draw(rotate(view.transform.matrix,center),v.x,v.y,v.width,v.height,p[0],p[5],p[8],p[9])
@@ -122,7 +139,7 @@ function play(){
     const codec='hvc1.2.4.L180.90'
     const native=!!video.canPlayType('application/vnd.apple.mpegurl')
     const mse=window.MediaSource||window.ManagedMediaSource
-    const useNative=native&&(/Apple/.test(navigator.vendor)||!window.Hls?.isSupported()||!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"')&&track.startsWith('h'))
+    const useNative=native&&(params.get('native')==='1'||!window.Hls?.isSupported()||!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"')&&track.startsWith('h'))
     if(!useNative&&track.startsWith('h')&&!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"'))throw Error('浏览器未报告 HEVC 媒体源支持')
     hls?.destroy();hls=null;ready=false;dirty=true;pts=0
     const url=origin+'/media/'+track+'/play.m3u8'
@@ -145,11 +162,15 @@ video.addEventListener('error',()=>{
 })
 function toggle(){if(video.paused)video.play().catch(fail);else video.pause()}
 enter.onclick=async()=>{
-  if(mode)return
+  if(mode==='vr')return
   try{
+    const warmed=mode==='flat'&&ready
     mode='vr';msg.textContent='正在进入 VR…'
     const pending=navigator.xr.requestSession('immersive-vr')
-    try{play()}catch(e){pending.then(s=>s.end()).catch(()=>{});throw e}
+    try{
+      if(!warmed)play()
+      else if(video.paused)video.play().catch(fail)
+    }catch(e){pending.then(s=>s.end()).catch(()=>{});throw e}
     const xr=await pending
     if(mode!=='vr'){await xr.end();return}
     hud.reset();session=xr
@@ -160,9 +181,10 @@ enter.onclick=async()=>{
     layer=new XRWebGLLayer(xr,gl,{depth:false,antialias:false})
     xr.updateRenderState({baseLayer:layer})
     space=await xr.requestReferenceSpace('local')
-    recenter=true;menu.hidden=true;xr.requestAnimationFrame(xrFrame)
+    dirty=true;recenter=true;bar.hidden=true;menu.hidden=true;xr.requestAnimationFrame(xrFrame)
   }catch(e){fail(e)}
 }
+$('#goVR').onclick=enter.onclick
 preview.onclick=()=>{
   if(mode)return
   try{mode='flat';play();menu.hidden=true;bar.hidden=false;yaw=pitch=0;flat()}catch(e){fail(e)}

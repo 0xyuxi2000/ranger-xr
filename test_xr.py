@@ -25,7 +25,13 @@ with sync_playwright() as pw:
  """)
  page.goto(os.getenv('XR_URL','http://127.0.0.1:8765/'))
  page.wait_for_selector('#enter:enabled')
- page.click('#enter')
+ if os.getenv('XR_WARM'):
+  page.click('#preview')
+  page.wait_for_function("document.querySelector('video').currentTime>1 && count>5")
+  page.evaluate('window.count=0')
+  page.click('#goVR')
+ else:
+  page.click('#enter')
  page.wait_for_function("count>10 && document.querySelector('video').currentTime>1")
  print(page.evaluate("()=>[count,document.querySelector('canvas').getContext('webgl2').getError()]"))
  page.evaluate("fake.dispatchEvent(new Event('select'))")
