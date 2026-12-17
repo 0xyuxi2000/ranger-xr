@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RANGER XR · 星际穿越</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#05080d;color:white;font:16px system-ui,sans-serif}
+canvas,main{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+main{background:linear-gradient(90deg,#03070df5,transparent 95%),url(https://interstellar.lovegpt.me/card.jpg) center/cover;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:6vw;overflow:auto}
+h1{font-size:clamp(36px,6vw,84px);letter-spacing:.12em;margin:12px 0}
+small{letter-spacing:.3em;color:#ffe0b7}p{color:#d1d6df;line-height:1.7;margin:10px 0}
+div,footer{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,select{font:inherit;color:white;background:#131922ef;border:1px solid #ffffff60;border-radius:8px;padding:13px 20px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid #ffce80}#enter{background:#ffe2bd;color:#15100a;font-weight:700}
+button:disabled{opacity:.55;cursor:default}footer{position:fixed;bottom:4%;left:4%;right:4%;justify-content:center;background:#080c13af;padding:10px}input{flex:1;min-width:100px}
+[hidden]{display:none}#msg{font-size:14px;max-width:40em}video{position:fixed;width:1px;height:1px;opacity:0}
+@media(max-height:480px){main{justify-content:flex-start;padding:20px}h1{font-size:30px}}
+</style>
+<video crossorigin="anonymous" playsinline preload="none"></video><canvas aria-label="全景预览，拖动查看四周"></canvas>
+<main><small>RANGER 2　 /　360°</small><h1>星际穿越</h1>
+<p>低头约 45° 停留 1 秒，转头将白点对准按钮。停留 2 秒返回首页，抬头收起菜单。</p>
+<div><button id="enter" disabled>进入 VR</button><button id="preview" disabled>全景预览</button>
+<select id="quality" aria-label="播放清晰度"><option value="a4">4K · H.264</option><option value="a2">2K · H.264</option><option value="h6">5.7K · HEVC</option><option value="h8">8K · HEVC</option></select><button id="restart" hidden>回到开头</button></div>
+<p id="msg" role="status">正在检查 WebXR…</p><a style="color:#ffe2bd" href="https://interstellar.lovegpt.me/" target="_blank" rel="noopener noreferrer">原作 · RANGER 2 ↗</a></main>
+<footer hidden><button id="back">返回</button><button id="toggle">暂停</button><input type="range" min="0" max="301" value="0" step=".1" aria-label="播放位置"><output>0:00</output></footer>
+<script src="https://interstellar.lovegpt.me/hls.js" crossorigin="anonymous" integrity="sha384-/BeMujhYypqhHfF/9NoUd/mu4azOqthJxhAorPzxz/v+J/NBslwnsuXAKDjKNGMv"></script><script type="module" src="player.js"></script></html>

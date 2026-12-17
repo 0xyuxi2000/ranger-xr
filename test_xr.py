@@ -1,0 +1,46 @@
+import os
+from playwright.sync_api import sync_playwright
+with sync_playwright() as pw:
+ b=pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+ page=b.new_page(viewport={'width':390,'height':740})
+ page.on('pageerror',lambda e:print(e))
+ page.on('console',lambda m:print(m.text[:200]))
+ page.add_init_script("""let xr=new EventTarget(),m=new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
+ window.look=(a,p)=>{
+ a*=Math.PI/180;p*=Math.PI/180
+ let b=Math.cos(a),s=Math.sin(a),h=Math.sin(p),v=Math.cos(p)
+ m.set([b,0,-s,0,s*h,v,b*h,0,s*v,-h,b*v,0,0,0,0,1])
+ }
+ window.fake=xr;window.count=0
+ Object.defineProperty(navigator,'xr',{value:{isSessionSupported:async()=>true,requestSession:async()=>xr}})
+ WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
+ window.XRWebGLLayer=class{constructor(s,gl){this.framebuffer=null;gl.canvas.width=720;gl.canvas.height=360}
+ getViewport(v){return {x:v.i*360,y:0,width:360,height:360}}}
+ xr.requestReferenceSpace=async()=>({})
+ xr.updateRenderState=()=>{}
+ xr.end=async()=>xr.dispatchEvent(new Event('end'))
+ xr.requestAnimationFrame=fn=>requestAnimationFrame(t=>fn(t,{session:xr,getViewerPose:()=>({transform:{matrix:m},views:[0,1].map(i=>({i,transform:{matrix:m},projectionMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}))})}))
+ const draw=WebGL2RenderingContext.prototype.drawArrays
+ WebGL2RenderingContext.prototype.drawArrays=function(...args){window.count++;return draw.apply(this,args)}
+ """)
+ page.goto(os.getenv('XR_URL','http://127.0.0.1:8765/'))
+ page.wait_for_selector('#enter:enabled')
+ page.click('#enter')
+ page.wait_for_function("count>10 && document.querySelector('video').currentTime>1")
+ print(page.evaluate("()=>[count,document.querySelector('canvas').getContext('webgl2').getError()]"))
+ page.evaluate("fake.dispatchEvent(new Event('select'))")
+ assert page.evaluate("document.querySelector('video').paused")
+ page.evaluate("fake.dispatchEvent(new Event('squeeze'));fake.dispatchEvent(new Event('select'));look(0,-46)")
+ page.wait_for_timeout(1500)
+ page.evaluate('look(-18,-44)')
+ page.wait_for_timeout(900)
+ assert not page.locator('main').is_visible()
+ page.evaluate('look(0,-46)')
+ page.wait_for_timeout(300)
+ page.evaluate('look(-18,-44)')
+ page.wait_for_selector('main',timeout=5000)
+ assert page.locator('#restart').is_visible()
+ assert page.evaluate("document.querySelector('video').paused")
+ assert page.evaluate("document.querySelector('canvas').getContext('webgl2').getError()")==0
+ print('Gaze exit passed')
+ b.close()
