@@ -1,4 +1,4 @@
-import {controls} from './controls.js'
+import {controls} from './controls.js?v=5'
 const origin='https://interstellar.lovegpt.me'
 let timeline
 const $=s=>document.querySelector(s)
@@ -143,7 +143,7 @@ function xrFrame(t,frame){
     if(!probe&&timer){clearTimeout(timer);timer=null}
     const hold=probe&&elapsed<4800&&r.warmed
     r.step=hold?'预览静帧':'实时视频'
-    hud.update(t,pose.transform.matrix)
+    hud.update(t,pose.transform.matrix,frame,space)
     if(!session)return
     if(recenter){
       const m=pose.transform.matrix
@@ -210,7 +210,10 @@ function play(){
 video.addEventListener('error',()=>{
   if(mode&&!hls){source=null;fail(Error('原生 HLS 播放失败，请检查网络或改用 H.264'))}
 })
-function toggle(){if(video.paused)video.play().catch(fail);else video.pause()}
+function toggle(){
+  if(video.paused)video.play().catch(e=>{if(mode&&e.name!=='AbortError')fail(e)})
+  else video.pause()
+}
 enter.onclick=async()=>{
   if(mode==='vr')return
   try{
@@ -223,11 +226,13 @@ enter.onclick=async()=>{
     }catch(e){pending.then(s=>s.end()).catch(()=>{});throw e}
     const xr=await pending
     if(mode!=='vr'){await xr.end();return}
-    hud.reset();session=xr
+    hud.reset();space=null;session=xr
     report={step:'准备图层',frames:0,poses:0,draws:0,uploads:0,error:0,warmed}
     timer=setTimeout(()=>{if(session===xr)finishProbe()},probe?15000:12000)
     xr.addEventListener('end',()=>{if(session===xr){session=null;home();msg.textContent=probe?status():notice}})
-    xr.addEventListener('select',toggle)
+    for(const type of ['selectstart','select','selectend']){
+      xr.addEventListener(type,e=>{if(session===xr)hud.input(e,space)})
+    }
     xr.addEventListener('squeeze',()=>recenter=true)
     if(!gl.getContextAttributes()?.xrCompatible)await gl.makeXRCompatible?.()
     if(session!==xr)return

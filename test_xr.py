@@ -1,4 +1,4 @@
-﻿import os
+import os
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  b=pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
@@ -19,7 +19,7 @@ with sync_playwright() as pw:
  xr.requestReferenceSpace=async()=>({})
  xr.updateRenderState=()=>{}
  xr.end=async()=>xr.dispatchEvent(new Event('end'))
- xr.requestAnimationFrame=fn=>requestAnimationFrame(t=>fn(t,{session:xr,getViewerPose:()=>({transform:{matrix:m},views:[0,1].map(i=>({i,transform:{matrix:m},projectionMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}))})}))
+ xr.requestAnimationFrame=fn=>requestAnimationFrame(t=>fn(t,{session:xr,getPose:()=>({transform:{matrix:m}}),getViewerPose:()=>({transform:{matrix:m},views:[0,1].map(i=>({i,transform:{matrix:m},projectionMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}))})}))
  const draw=WebGL2RenderingContext.prototype.drawArrays
  WebGL2RenderingContext.prototype.drawArrays=function(...args){window.count++;return draw.apply(this,args)}
  """)
@@ -44,9 +44,36 @@ with sync_playwright() as pw:
   raise SystemExit()
  page.wait_for_function("count>10 && document.querySelector('video').currentTime>1")
  print(page.evaluate("()=>[count,document.querySelector('canvas').getContext('webgl2').getError()]"))
- page.evaluate("fake.dispatchEvent(new Event('select'))")
+ page.evaluate("""()=>{
+  const input={targetRaySpace:{},targetRayMode:location.pathname.includes('pico')?'tracked-pointer':'transient-pointer'}
+  fake.inputSources=[input]
+  window.tap=(x,y)=>{
+    const u=(x-384)/800,v=(168-y)/800,c=Math.cos(.10),s=Math.sin(.10)
+    const ray=new Float32Array([1,0,0,0,0,1,0,0,-u,s-v*c,c+v*s,0,0,0,0,1])
+    for(const type of ['selectstart','select','selectend']){
+      const event=new Event(type)
+      event.inputSource=input
+      event.frame={getPose:()=>({transform:{matrix:type==='selectstart'?ray:m}})}
+      fake.dispatchEvent(event)
+    }
+  }
+  tap(384,150)
+ }""")
+ page.wait_for_timeout(400)
+ assert not page.evaluate("document.querySelector('video').paused")
+ page.evaluate("tap(384,150)")
  assert page.evaluate("document.querySelector('video').paused")
- page.evaluate("fake.dispatchEvent(new Event('squeeze'));fake.dispatchEvent(new Event('select'));look(0,-46)")
+ page.evaluate("tap(384,75)")
+ page.wait_for_function("Math.abs(document.querySelector('video').currentTime-150)<2")
+ page.evaluate("tap(384,150)")
+ page.wait_for_function("!document.querySelector('video').paused")
+ page.evaluate("tap(560,255)")
+ assert page.locator('main').is_visible()
+ print('Select, pause, seek, resume and exit passed')
+ page.click('#enter')
+ page.wait_for_function("document.querySelector('main').hidden")
+ page.wait_for_timeout(500)
+ page.evaluate("fake.dispatchEvent(new Event('squeeze'));look(0,-46)")
  page.wait_for_timeout(1500)
  page.evaluate('look(-18,-44)')
  page.wait_for_timeout(900)
