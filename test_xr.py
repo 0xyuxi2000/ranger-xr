@@ -12,17 +12,19 @@ with sync_playwright() as pw:
  m.set([b,0,-s,0,s*h,v,b*h,0,s*v,-h,b*v,0,0,0,0,1])
  }
  window.fake=xr;window.count=0
- Object.defineProperty(navigator,'xr',{value:{isSessionSupported:async()=>true,requestSession:async()=>xr}})
+ Object.defineProperty(navigator,'xr',{value:{isSessionSupported:async()=>true,requestSession:async(_,opts)=>{window.xrOpts=opts;return xr}}})
  WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
  window.XRWebGLLayer=class{constructor(s,gl){this.framebuffer=null;this.framebufferWidth=720;this.framebufferHeight=360;gl.canvas.width=720;gl.canvas.height=360}
  getViewport(v){return {x:v.i*360,y:0,width:360,height:360}}}
  xr.requestReferenceSpace=async()=>({})
  xr.updateRenderState=()=>{}
  xr.end=async()=>xr.dispatchEvent(new Event('end'))
- xr.requestAnimationFrame=fn=>requestAnimationFrame(t=>fn(t,{session:xr,getPose:()=>({transform:{matrix:m}}),getViewerPose:()=>({transform:{matrix:m},views:[0,1].map(i=>({i,transform:{matrix:m},projectionMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}))})}))
+ xr.requestAnimationFrame=fn=>requestAnimationFrame(t=>fn(t,{session:xr,getJointPose:j=>({transform:{position:{x:j==='thumb-tip'?0:window.gap,y:0,z:-.4}}}),getPose:()=>({transform:{matrix:m}}),getViewerPose:()=>({transform:{matrix:m},views:[0,1].map(i=>({i,transform:{matrix:m},projectionMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}))})}))
  const draw=WebGL2RenderingContext.prototype.drawArrays
  WebGL2RenderingContext.prototype.drawArrays=function(...args){window.count++;return draw.apply(this,args)}
  """)
+ if os.getenv('LOCAL_PICO'):
+  page.route('**/pico',lambda route:route.fulfill(path='web/index.html',content_type='text/html; charset=utf-8'))
  page.goto(os.getenv('XR_URL','http://127.0.0.1:8765/'))
  page.wait_for_selector('#enter:enabled')
  if os.getenv('XR_WARM'):
@@ -44,6 +46,32 @@ with sync_playwright() as pw:
   raise SystemExit()
  page.wait_for_function("count>10 && document.querySelector('video').currentTime>1")
  print(page.evaluate("()=>[count,document.querySelector('canvas').getContext('webgl2').getError()]"))
+ if '/pico' in page.url:
+  assert page.evaluate("xrOpts.optionalFeatures.includes('hand-tracking')")
+  page.evaluate("""()=>{
+    window.hand={hand:{get:k=>k},targetRayMode:'tracked-pointer',targetRaySpace:{}}
+    window.gap=.06;fake.inputSources=[hand]
+    window.release=()=>{window.gap=.06;fake.dispatchEvent(Object.assign(new Event('select'),{inputSource:hand}))}
+  }""")
+  def pinch():
+   page.wait_for_timeout(500)
+   page.evaluate('window.gap=.014')
+   page.wait_for_timeout(600)
+   page.evaluate('release()')
+  pinch()
+  assert not page.evaluate("document.querySelector('video').paused")
+  page.evaluate('look(0,-5)')
+  pinch()
+  assert page.evaluate("document.querySelector('video').paused")
+  pinch()
+  assert not page.evaluate("document.querySelector('video').paused")
+  page.evaluate('look(65,0)')
+  pinch()
+  page.evaluate('look(0,0);fake.inputSources=[]')
+  page.wait_for_timeout(400)
+  print('Joint pinch with duplicate native select passed')
+ else:
+  assert page.evaluate('xrOpts===undefined')
  page.evaluate("""()=>{
   const input={targetRaySpace:{},targetRayMode:location.pathname.includes('pico')?'tracked-pointer':'transient-pointer'}
   fake.inputSources=[input]

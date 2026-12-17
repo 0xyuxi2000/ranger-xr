@@ -1,4 +1,4 @@
-import {controls} from './controls.js?v=5'
+import {controls} from './controls.js?v=6'
 const origin='https://interstellar.lovegpt.me'
 let timeline
 const $=s=>document.querySelector(s)
@@ -11,6 +11,8 @@ if(bridge)quality.value='a2'
 const staging=bridge?document.createElement('canvas'):null
 const ctx=staging?.getContext('2d',{alpha:false})
 const route=location.pathname.replace(/\/$/,'')
+const pico=route==='/pico'||(route==='/'&&/pico/i.test(navigator.userAgent))
+if(pico)$('main p').textContent='伸手到视野前方，张开拇指和食指，再捏合唤出控制栏。转头用白点瞄准，再捏合确认。也可低头 45° 停留 1 秒。'
 const fixed=route==='/pico'||route==='/vision-pro'
 const probe=!fixed&&params.has('diagnose')
 const vision=fixed?route==='/vision-pro':apple||probe||params.has('vision')
@@ -112,6 +114,42 @@ function rotate(m,angle){
   }
   return out
 }
+let hands=new WeakMap(),lastPinch=-Infinity
+function pinch(now){
+  if(now-lastPinch<350)return
+  lastPinch=now
+  hud.input({type:'select',inputSource:{headPinch:true}},space)
+}
+function readHands(frame){
+  if(!frame.getJointPose)return
+  const now=performance.now()
+  for(const src of frame.session.inputSources||[]){
+    if(!src.hand)continue
+    const thumb=src.hand.get('thumb-tip'),index=src.hand.get('index-finger-tip')
+    if(!thumb||!index)continue
+    let a,b
+    try{
+      a=frame.getJointPose(thumb,space)?.transform.position
+      b=frame.getJointPose(index,space)?.transform.position
+    }catch{continue}
+    let state=hands.get(src)
+    if(!state){state={};hands.set(src,state)}
+    if(!a||!b){state.armed=false;state.since=null;continue}
+    const gap=Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z)
+    // Separate press and release distances prevent chatter when fingertips touch.
+    if(gap>=.038){
+      state.armed=true;state.since=null
+      state.opened??=now
+      if(now-state.opened>300)state.consumed=false
+    }else if(state.armed&&gap<=.023){
+      state.since??=now
+      if(now-state.since>=55){
+        state.armed=false;state.consumed=true;state.opened=null
+        pinch(now)
+      }
+    }else state.since=null
+  }
+}
 function xrFrame(t,frame){
   if(frame.session!==session||mode!=='vr')return
   try{
@@ -144,6 +182,7 @@ function xrFrame(t,frame){
     const hold=probe&&elapsed<4800&&r.warmed
     r.step=hold?'预览静帧':'实时视频'
     hud.update(t,pose.transform.matrix,frame,space)
+    if(pico&&session&&session.visibilityState!=='visible-blurred')readHands(frame)
     if(!session)return
     if(recenter){
       const m=pose.transform.matrix
@@ -219,21 +258,33 @@ enter.onclick=async()=>{
   try{
     const warmed=mode==='flat'&&ready
     mode='vr';msg.textContent='正在进入 VR…'
-    const pending=navigator.xr.requestSession('immersive-vr')
+    const pending=pico
+      ?navigator.xr.requestSession('immersive-vr',{optionalFeatures:['hand-tracking']})
+      :navigator.xr.requestSession('immersive-vr')
     try{
       if(!warmed)play()
       else if(video.paused)video.play().catch(fail)
     }catch(e){pending.then(s=>s.end()).catch(()=>{});throw e}
     const xr=await pending
     if(mode!=='vr'){await xr.end();return}
+    hands=new WeakMap();lastPinch=-Infinity
     hud.reset();space=null;session=xr
     report={step:'准备图层',frames:0,poses:0,draws:0,uploads:0,error:0,warmed}
     timer=setTimeout(()=>{if(session===xr)finishProbe()},probe?15000:12000)
     xr.addEventListener('end',()=>{if(session===xr){session=null;home();msg.textContent=probe?status():notice}})
     for(const type of ['selectstart','select','selectend']){
-      xr.addEventListener(type,e=>{if(session===xr)hud.input(e,space)})
+      xr.addEventListener(type,e=>{
+        if(session!==xr)return
+        const src=e.inputSource
+        if(pico&&(src?.hand||src?.profiles?.some(name=>name.includes('hand')))){
+          // The browser may fire select on release, after a joint pinch already fired.
+          if(type==='select'&&!hands.get(src)?.consumed)pinch(performance.now())
+          return
+        }
+        hud.input(e,space)
+      })
     }
-    xr.addEventListener('squeeze',()=>recenter=true)
+    xr.addEventListener('squeeze',e=>{if(!pico||!e.inputSource?.hand)recenter=true})
     if(!gl.getContextAttributes()?.xrCompatible)await gl.makeXRCompatible?.()
     if(session!==xr)return
     layer=new XRWebGLLayer(xr,gl,{alpha:vision,depth:vision,ignoreDepthValues:true,antialias:false,framebufferScaleFactor:vision ? .75 : 1})

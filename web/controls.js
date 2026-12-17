@@ -123,7 +123,7 @@ export function controls(gl,video,act){
     paint=t
     c.fillStyle='#0b1019';c.fillRect(0,0,768,336)
     c.textBaseline='middle';c.textAlign='left';c.font='24px sans-serif';c.fillStyle='#ffdfb7'
-    c.fillText(manual?'点按进度条跳转 · 点空白收起':'转头对准按钮并停留',24,30)
+    c.fillText(manual?(pointer?.headPinch?'白点瞄准 · 捏合确认':'点按进度条跳转 · 点空白收起'):'转头对准按钮并停留',24,30)
     c.textAlign='right';c.fillText(time(video.currentTime)+' / '+time(video.duration||301),744,30)
     c.fillStyle='#47505c';c.fillRect(24,70,720,10)
     c.fillStyle='#ffdfb7';const played=720*video.currentTime/(video.duration||301)
@@ -145,7 +145,7 @@ export function controls(gl,video,act){
     gl.activeTexture(gl.TEXTURE0)
   }
   function draw(view,v,film){
-    if(!basis)return
+    if(!basis||paint===-Infinity)return
     const p=view.projectionMatrix
     gl.viewport(v.x,v.y,v.width,v.height)
     gl.useProgram(program);gl.uniform1i(u.panel,1)
