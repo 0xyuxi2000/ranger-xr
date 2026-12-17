@@ -1,4 +1,4 @@
-import {controls} from './controls.js?v=6'
+import {controls} from './controls.js?v=7'
 const origin='https://interstellar.lovegpt.me'
 let timeline
 const $=s=>document.querySelector(s)
@@ -12,7 +12,7 @@ const staging=bridge?document.createElement('canvas'):null
 const ctx=staging?.getContext('2d',{alpha:false})
 const route=location.pathname.replace(/\/$/,'')
 const pico=route==='/pico'||(route==='/'&&/pico/i.test(navigator.userAgent))
-if(pico)$('main p').textContent='伸手到视野前方，张开拇指和食指，再捏合唤出控制栏。转头用白点瞄准，再捏合确认。也可低头 45° 停留 1 秒。'
+
 const fixed=route==='/pico'||route==='/vision-pro'
 const probe=!fixed&&params.has('diagnose')
 const vision=fixed?route==='/vision-pro':apple||probe||params.has('vision')
@@ -22,8 +22,8 @@ let timer,report
 function status(){
   if(!report)return notice
   const r=report
-  return [r.step,'帧 '+r.frames,'姿态 '+r.poses,'双眼绘制 '+r.draws,
-    '视频 '+video.videoWidth+'×'+video.videoHeight,'上传 '+r.uploads,
+  return [r.step,tr('帧 ','Frames ')+r.frames,tr('姿态 ','Poses ')+r.poses,tr('双眼绘制 ','Eye draws ')+r.draws,
+    tr('视频 ','Video ')+video.videoWidth+'×'+video.videoHeight,tr('上传 ','Uploads ')+r.uploads,
     'GL '+r.error,r.size,r.visibility].filter(Boolean).join(' · ')
 }
 function finishProbe(){
@@ -34,10 +34,17 @@ function finishProbe(){
 let session,layer,space,hls,source,mode='',dirty=true,pts=0,ready=false,yaw=0,pitch=0,center=0,recenter=true,notice
 let program,hud,resume=0
 const uniform={}
+let xrSupport
+function updateNotice(){
+  if(xrSupport===undefined){notice=tr('正在检查 WebXR…','Checking WebXR…');return}
+  notice=xrSupport?tr('单目全景 · 建议先试 4K，卡顿可切换 2K。','Monoscopic 360° video. Start with 4K or try 2K if playback stutters.'):tr('当前浏览器未提供沉浸式 VR，可拖动预览。请使用支持 WebXR 的头显浏览器。','Drag to look around in Preview. For immersive VR, open this page in a headset browser that supports WebXR.')
+  if(bridge)notice=tr('兼容模式 · 请先试 2K 全景预览，再进入 VR。','Compatibility mode. Start with the 2K preview, then enter VR.')
+  if(probe)notice=tr('画面测试 · 先全景预览，再进入 VR。依次显示蓝底白十字、静帧和视频，约 12 秒后自动返回。','Start Preview, then enter VR. Look for a white cross on blue, a still frame and live video. The test ends after about 12 seconds.')
+}
 async function init(){
-  if(!gl)throw Error('当前浏览器无法启用 WebGL 2')
+  if(!gl)throw Error(tr('当前浏览器无法启用 WebGL 2','WebGL 2 is unavailable in this browser'))
   const response=await fetch(origin+'/lenses.mjs')
-  if(!response.ok)throw Error('镜头数据加载失败')
+  if(!response.ok)throw Error(tr('镜头数据加载失败','Could not load camera data'))
   timeline=JSON.parse((await response.text()).replace(/^export default\s+/, '').trim().replace(/;$/, ''))
   program=gl.createProgram()
   function compile(type,code){
@@ -62,7 +69,7 @@ async function init(){
   if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(function frame(_,meta){
     pts=meta.mediaTime;dirty=true;video.requestVideoFrameCallback(frame)
   })
-  hud=controls(gl,video,key=>{
+  hud=controls(gl,video,tr,key=>{
     if(key==='exit')$('#back').click()
     else if(key==='center')recenter=true
     else if(key==='play')toggle()
@@ -72,9 +79,8 @@ async function init(){
   const supported=await navigator.xr?.isSessionSupported('immersive-vr').catch(()=>false)
   enter.disabled=!supported
   $('#goVR').hidden=!supported
-  notice=supported?'单目全景 · 建议先试 4K，卡顿可切换 2K。':'当前浏览器未提供沉浸式 VR，可拖动预览。请使用支持 WebXR 的头显浏览器。'
-  if(bridge)notice='兼容模式 · 请先试 2K 全景预览，再进入 VR。'
-  if(probe)notice='画面测试 · 先全景预览，再进入 VR。依次显示蓝底白十字、静帧和视频，约 12 秒后自动返回。'
+  xrSupport=supported
+  updateNotice()
   msg.textContent=notice
 }
 function upload(){
@@ -91,7 +97,7 @@ function upload(){
     ctx.drawImage(video,0,0)
   }
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,staging||video)
-  if(!ready&&gl.getError()!==gl.NO_ERROR)throw Error('视频纹理上传失败，请降低清晰度')
+  if(!ready&&gl.getError()!==gl.NO_ERROR)throw Error(tr('视频纹理上传失败，请降低清晰度','Video texture failed to load. Try a lower resolution'))
   if(report&&mode==='vr')report.uploads++
   ready=true
   const i=Math.min(timeline.fov.length-1,Math.round((video.requestVideoFrameCallback?pts:video.currentTime)*30))
@@ -162,7 +168,7 @@ function xrFrame(t,frame){
     if(pose)r.poses++
     // Exercise the compositor before sampling video or running the panorama shader.
     if(probe&&elapsed<2200){
-      r.step='图层测试'
+      r.step=tr('图层测试','Layer test')
       gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer)
       gl.clearColor(.03,.24,.55,1)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
@@ -177,10 +183,10 @@ function xrFrame(t,frame){
       r.error ||= gl.getError()
       return
     }
-    if(!pose){hud.reset();r.step='等待姿态';return}
+    if(!pose){hud.reset();r.step=tr('等待姿态','Waiting for head tracking');return}
     if(!probe&&timer){clearTimeout(timer);timer=null}
     const hold=probe&&elapsed<4800&&r.warmed
-    r.step=hold?'预览静帧':'实时视频'
+    r.step=hold?tr('预览静帧','Still frame'):tr('实时视频','Live video')
     hud.update(t,pose.transform.matrix,frame,space)
     if(pico&&session&&session.visibilityState!=='visible-blurred')readHands(frame)
     if(!session)return
@@ -221,7 +227,7 @@ function home(){
   mode='';video.pause();hls?.stopLoad();menu.hidden=false;bar.hidden=true
   if(session){const old=session;session=null;old.end().catch(()=>{})}
 }
-function fail(e){console.error(e.stack);home();msg.textContent='播放失败 · '+e.message+'。请检查网络或尝试 2K。'}
+function fail(e){console.error(e.stack);home();msg.textContent=tr('播放失败 · ','Playback failed · ')+e.message+tr('。请检查网络或尝试 2K。',' · Check your connection or try 2K.')}
 function play(){
   if(source!==quality.value){
     const track=quality.value
@@ -229,7 +235,7 @@ function play(){
     const native=!!video.canPlayType('application/vnd.apple.mpegurl')
     const mse=window.MediaSource||window.ManagedMediaSource
     const useNative=native&&(params.get('native')==='1'||!window.Hls?.isSupported()||!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"')&&track.startsWith('h'))
-    if(!useNative&&track.startsWith('h')&&!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"'))throw Error('浏览器未报告 HEVC 媒体源支持')
+    if(!useNative&&track.startsWith('h')&&!mse?.isTypeSupported('video/mp4; codecs="'+codec+'"'))throw Error(tr('浏览器未报告 HEVC 媒体源支持','This browser does not support HEVC via Media Source Extensions'))
     hls?.destroy();hls=null;ready=false;dirty=true;pts=0
     const url=origin+'/media/'+track+'/play.m3u8'
     if(!useNative&&window.Hls?.isSupported()){
@@ -240,14 +246,14 @@ function play(){
       video.addEventListener('loadedmetadata',()=>{video.currentTime=resume},{once:true})
       video.src=url
     }
-    else throw Error('浏览器不支持 HLS')
+    else throw Error(tr('浏览器不支持 HLS','HLS is unavailable in this browser'))
     source=track
   }else hls?.startLoad(video.currentTime)
   if(video.ended)video.currentTime=0
   video.play().catch(e=>{if(mode&&e.name!=='AbortError')fail(e)})
 }
 video.addEventListener('error',()=>{
-  if(mode&&!hls){source=null;fail(Error('原生 HLS 播放失败，请检查网络或改用 H.264'))}
+  if(mode&&!hls){source=null;fail(Error(tr('原生 HLS 播放失败，请检查网络或改用 H.264','Native HLS playback failed. Try H.264')))}
 })
 function toggle(){
   if(video.paused)video.play().catch(e=>{if(mode&&e.name!=='AbortError')fail(e)})
@@ -257,7 +263,7 @@ enter.onclick=async()=>{
   if(mode==='vr')return
   try{
     const warmed=mode==='flat'&&ready
-    mode='vr';msg.textContent='正在进入 VR…'
+    mode='vr';msg.textContent=tr('正在进入 VR…','Entering VR…')
     const pending=pico
       ?navigator.xr.requestSession('immersive-vr',{optionalFeatures:['hand-tracking']})
       :navigator.xr.requestSession('immersive-vr')
@@ -269,7 +275,7 @@ enter.onclick=async()=>{
     if(mode!=='vr'){await xr.end();return}
     hands=new WeakMap();lastPinch=-Infinity
     hud.reset();space=null;session=xr
-    report={step:'准备图层',frames:0,poses:0,draws:0,uploads:0,error:0,warmed}
+    report={step:tr('准备图层','Preparing XR layer'),frames:0,poses:0,draws:0,uploads:0,error:0,warmed}
     timer=setTimeout(()=>{if(session===xr)finishProbe()},probe?15000:12000)
     xr.addEventListener('end',()=>{if(session===xr){session=null;home();msg.textContent=probe?status():notice}})
     for(const type of ['selectstart','select','selectend']){
@@ -289,11 +295,11 @@ enter.onclick=async()=>{
     if(session!==xr)return
     layer=new XRWebGLLayer(xr,gl,{alpha:vision,depth:vision,ignoreDepthValues:true,antialias:false,framebufferScaleFactor:vision ? .75 : 1})
     report.size=layer.framebufferWidth+'×'+layer.framebufferHeight
-    report.step='等待参考空间'
+    report.step=tr('等待参考空间','Waiting for reference space')
     xr.updateRenderState({baseLayer:layer})
     space=await xr.requestReferenceSpace('local')
     if(session!==xr)return
-    report.step='等待首帧'
+    report.step=tr('等待首帧','Waiting for first frame')
     dirty=true;recenter=true;bar.hidden=true;menu.hidden=true;xr.requestAnimationFrame(xrFrame)
   }catch(e){fail(e)}
 }
@@ -313,12 +319,12 @@ $('#restart').onclick=()=>{
   resume=0
   if(video.readyState>=1)video.currentTime=0
   $('#restart').hidden=true
-  msg.textContent='已回到开头，请选择进入 VR 或全景预览。'
+  msg.textContent=tr('已回到开头，请选择进入 VR 或全景预览。','Ready to replay. Choose Enter VR or Preview.')
 }
 $('#toggle').onclick=toggle
-video.onpause=()=>$('#toggle').textContent='继续'
-video.onplay=()=>$('#toggle').textContent='暂停'
-video.onended=()=>{home();msg.textContent='播放完毕，可重新进入。'}
+video.onpause=()=>$('#toggle').textContent=tr('继续','Resume')
+video.onplay=()=>$('#toggle').textContent=tr('暂停','Pause')
+video.onended=()=>{home();msg.textContent=tr('播放完毕，可重新进入。','Playback finished. Enter VR or start Preview to watch again.')}
 video.ontimeupdate=()=>{
   const t=Math.floor(video.currentTime)
   seek.value=video.currentTime
@@ -327,6 +333,43 @@ video.ontimeupdate=()=>{
 video.ondurationchange=()=>{if(Number.isFinite(video.duration))seek.max=video.duration}
 seek.oninput=()=>video.currentTime=+seek.value
 document.onkeydown=e=>{if(mode==='flat'&&e.key==='Escape')$('#back').click()}
-canvas.onwebglcontextlost=()=>fail(Error('图形上下文丢失，请刷新页面'))
+canvas.onwebglcontextlost=()=>fail(Error(tr('图形上下文丢失，请刷新页面','Graphics context lost. Reload the page')))
+const langButton=$('#language')
+let language=params.get('lang')
+if(!['zh','en'].includes(language)){
+  try{language=localStorage.getItem('ranger-lang')}catch{}
+  if(!['zh','en'].includes(language))language=/^zh/i.test(navigator.language)?'zh':'en'
+}
+function tr(zh,en){return language==='en'?en:zh}
+function localize(){
+  document.documentElement.lang=tr('zh-CN','en')
+  $('h1').textContent=tr('星际穿越','Interstellar')
+  document.title='RANGER XR · '+$('h1').textContent
+  langButton.textContent=tr('English','中文')
+  langButton.lang=tr('en','zh-CN')
+  $('main p').textContent=pico
+    ?tr('伸手到视野前方，张开拇指和食指，再捏合唤出控制栏。转头用白点瞄准，再捏合确认。也可低头 45° 停留 1 秒。','Hold your hand in view. Open your thumb and index finger, then pinch to show controls. Aim with your head and pinch again to select. Or look down 45° for one second.')
+    :tr('捏合或扣扳机唤出控制栏，点按进度条跳转，点空白收起。也可低头约 45° 停留 1 秒，用头部指向操作。','Pinch or press the trigger to show controls. Tap the timeline to seek or tap outside to close. For hands-free controls, look down 45° for one second.')
+  enter.textContent=$('#goVR').textContent=tr('进入 VR','Enter VR')
+  preview.textContent=tr('全景预览','360° Preview')
+  $('#restart').textContent=tr('回到开头','Start over')
+  $('#back').textContent=tr('返回','Back')
+  $('#toggle').textContent=video.paused?tr('继续','Resume'):tr('暂停','Pause')
+  $('main a').textContent=tr('原作 · RANGER 2 ↗','Original experience · RANGER 2 ↗')
+  canvas.setAttribute('aria-label',tr('全景预览，拖动查看四周','360° preview. Drag to look around.'))
+  quality.setAttribute('aria-label',tr('播放清晰度','Video quality'))
+  seek.setAttribute('aria-label',tr('播放位置','Playback position'))
+  updateNotice()
+  msg.textContent=notice
+}
+langButton.onclick=()=>{
+  language=tr('en','zh')
+  try{localStorage.setItem('ranger-lang',language)}catch{}
+  const url=new URL(location.href)
+  url.searchParams.set('lang',language)
+  history.replaceState(null,'',url)
+  localize()
+}
+localize()
 init().catch(fail)
 

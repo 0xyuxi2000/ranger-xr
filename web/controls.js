@@ -1,11 +1,11 @@
 // A world-oriented panel at optical infinity, matching the mono panorama.
 const rad=Math.PI/180
-const buttons=[
-  [24,108,232,88,'−10 秒','back'],[268,108,232,88,'暂停','play'],[512,108,232,88,'+10 秒','next'],
-  [24,212,354,92,'重置朝向','center'],[390,212,354,92,'返回首页','exit']
-]
 const time=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
-export function controls(gl,video,act){
+export function controls(gl,video,t,act){
+  const buttons=[
+    [24,108,232,88,()=>t('−10 秒','−10 s'),'back'],[268,108,232,88,()=>t('暂停','Pause'),'play'],[512,108,232,88,()=>t('+10 秒','+10 s'),'next'],
+    [24,212,354,92,()=>t('重置朝向','Recenter'),'center'],[390,212,354,92,()=>t('返回首页','Exit VR'),'exit']
+  ]
   const canvas=document.createElement('canvas')
   canvas.width=768;canvas.height=336
   const c=canvas.getContext('2d')
@@ -96,34 +96,34 @@ export function controls(gl,video,act){
       if(['exit','center'].includes(hit[5]))reset()
     }
   }
-  function update(t,m,frame,space){
-    if(last!=null&&t-last>1000)reset()
-    last=t;head=m
+  function update(now,m,frame,space){
+    if(last!=null&&now-last>1000)reset()
+    last=now;head=m
     const y=-m[9]
     if(!manual&&y>-Math.sin(25*rad)){down=null;armed=true;basis=null;focus=null;return}
     if(!basis){
       if(!armed||y>-Math.sin(45*rad)){down=null;return}
-      down??=t
-      if(t-down<1000)return
-      open(m,-39*rad,t)
+      down??=now
+      if(now-down<1000)return
+      open(m,-39*rad,now)
     }
     const tracked=manual&&pointer?.targetRayMode==='tracked-pointer'&&
       Array.from(frame.session.inputSources||[]).includes(pointer)
     const aim=tracked?ray(frame,pointer,space):null
     const {cx,cy,hit,seek}=manual&&!aim&&pointer?.targetRaySpace&&pointer.targetRayMode!=='gaze'?{}:locate(aim||m)
-    if(hit!==focus){focus=hit;start=t;fired=false}
-    if(!manual&&hit&&!fired)idle=t
-    if(t-idle>(manual?8000:5000)){reset();armed=false;return}
-    const progress=!manual&&hit?Math.min(1,(t-start)/(hit[5]==='exit'?2000:1500)):0
+    if(hit!==focus){focus=hit;start=now;fired=false}
+    if(!manual&&hit&&!fired)idle=now
+    if(now-idle>(manual?8000:5000)){reset();armed=false;return}
+    const progress=!manual&&hit?Math.min(1,(now-start)/(hit[5]==='exit'?2000:1500)):0
     if(progress===1&&!fired){
       fired=true;act(hit[5])
       if(['exit','center'].includes(hit[5])){basis=null;return}
     }
-    if(t-paint<32)return
-    paint=t
+    if(now-paint<32)return
+    paint=now
     c.fillStyle='#0b1019';c.fillRect(0,0,768,336)
     c.textBaseline='middle';c.textAlign='left';c.font='24px sans-serif';c.fillStyle='#ffdfb7'
-    c.fillText(manual?(pointer?.headPinch?'白点瞄准 · 捏合确认':'点按进度条跳转 · 点空白收起'):'转头对准按钮并停留',24,30)
+    c.fillText(manual?(pointer?.headPinch?t('白点瞄准 · 捏合确认','Aim with the dot and pinch'):t('点按进度条跳转 · 点空白收起','Tap to seek · Tap outside to close')):t('转头对准按钮并停留','Hold the dot over a button'),24,30,505)
     c.textAlign='right';c.fillText(time(video.currentTime)+' / '+time(video.duration||301),744,30)
     c.fillStyle='#47505c';c.fillRect(24,70,720,10)
     c.fillStyle='#ffdfb7';const played=720*video.currentTime/(video.duration||301)
@@ -134,7 +134,7 @@ export function controls(gl,video,act){
     for(const item of buttons){
       const [l,top,w,h,label,key]=item
       c.fillStyle=item===hit?'#865833':'#253040';c.fillRect(l,top,w,h)
-      c.fillStyle='white';c.fillText(key==='play'&&video.paused?'继续':label,l+w/2,top+h/2)
+      c.fillStyle='white';c.fillText(key==='play'&&video.paused?t('继续','Resume'):label(),l+w/2,top+h/2)
     }
     if((!manual||aim||!pointer?.targetRaySpace)&&Number.isFinite(cx+cy)){
       c.beginPath();c.arc(cx,cy,6,0,2*Math.PI);c.fill()

@@ -4,6 +4,10 @@
 
 **[PICO 直接观看](https://ranger-xr.vercel.app/pico)**　·　**[Vision Pro 直接观看](https://ranger-xr.vercel.app/vision-pro)**　·　[电脑 / 手机全景预览](https://ranger-xr.vercel.app/)
 
+**English**　[Play on PICO](https://ranger-xr.vercel.app/pico?lang=en) · [Play on Vision Pro](https://ranger-xr.vercel.app/vision-pro?lang=en) · [360° preview](https://ranger-xr.vercel.app/?lang=en)
+
+Use the language button in the upper right to switch between English and Chinese. Your choice is saved on this device. The language setting applies to the player and VR controls, not the soundtrack.
+
 本项目是 [RANGER 2](https://interstellar.lovegpt.me/) 的非官方 WebXR 适配。
 
 ## 第一次观看

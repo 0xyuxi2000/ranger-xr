@@ -24,7 +24,7 @@ with sync_playwright() as pw:
  WebGL2RenderingContext.prototype.drawArrays=function(...args){window.count++;return draw.apply(this,args)}
  """)
  if os.getenv('LOCAL_PICO'):
-  page.route('**/pico',lambda route:route.fulfill(path='web/index.html',content_type='text/html; charset=utf-8'))
+  page.route('**/pico*',lambda route:route.fulfill(path='web/index.html',content_type='text/html; charset=utf-8'))
  page.goto(os.getenv('XR_URL','http://127.0.0.1:8765/'))
  page.wait_for_selector('#enter:enabled')
  if os.getenv('XR_WARM'):
