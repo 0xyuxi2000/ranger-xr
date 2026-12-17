@@ -1,4 +1,4 @@
-import os
+﻿import os
 from playwright.sync_api import sync_playwright
 with sync_playwright() as pw:
  b=pw.chromium.launch(args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
@@ -14,7 +14,7 @@ with sync_playwright() as pw:
  window.fake=xr;window.count=0
  Object.defineProperty(navigator,'xr',{value:{isSessionSupported:async()=>true,requestSession:async()=>xr}})
  WebGL2RenderingContext.prototype.makeXRCompatible=async()=>{}
- window.XRWebGLLayer=class{constructor(s,gl){this.framebuffer=null;gl.canvas.width=720;gl.canvas.height=360}
+ window.XRWebGLLayer=class{constructor(s,gl){this.framebuffer=null;this.framebufferWidth=720;this.framebufferHeight=360;gl.canvas.width=720;gl.canvas.height=360}
  getViewport(v){return {x:v.i*360,y:0,width:360,height:360}}}
  xr.requestReferenceSpace=async()=>({})
  xr.updateRenderState=()=>{}
@@ -32,6 +32,16 @@ with sync_playwright() as pw:
   page.click('#goVR')
  else:
   page.click('#enter')
+ if 'diagnose' in page.url:
+  page.wait_for_function("document.querySelector('main').hidden")
+  page.wait_for_timeout(1000)
+  page.locator('canvas').screenshot(path='probe.png')
+  page.wait_for_selector('main',timeout=17500)
+  result=page.locator('#msg').inner_text()
+  print(result)
+  assert 'GL 0' in result and '上传 0' not in result and '实时视频' in result
+  b.close()
+  raise SystemExit()
  page.wait_for_function("count>10 && document.querySelector('video').currentTime>1")
  print(page.evaluate("()=>[count,document.querySelector('canvas').getContext('webgl2').getError()]"))
  page.evaluate("fake.dispatchEvent(new Event('select'))")
@@ -50,3 +60,4 @@ with sync_playwright() as pw:
  assert page.evaluate("document.querySelector('canvas').getContext('webgl2').getError()")==0
  print('Gaze exit passed')
  b.close()
+

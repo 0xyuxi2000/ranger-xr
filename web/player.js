@@ -10,7 +10,22 @@ const bridge=params.get('compat')==='1'
 if(bridge)quality.value='a2'
 const staging=bridge?document.createElement('canvas'):null
 const ctx=staging?.getContext('2d',{alpha:false})
-const gl=canvas.getContext('webgl2',{alpha:false,depth:false,antialias:false})
+const probe=params.has('diagnose')
+const vision=apple||probe||params.has('vision')
+const gl=canvas.getContext('webgl2',{alpha:vision,depth:vision,antialias:false,xrCompatible:vision})
+let timer,report
+function status(){
+  if(!report)return notice
+  const r=report
+  return [r.step,'帧 '+r.frames,'姿态 '+r.poses,'双眼绘制 '+r.draws,
+    '视频 '+video.videoWidth+'×'+video.videoHeight,'上传 '+r.uploads,
+    'GL '+r.error,r.size,r.visibility].filter(Boolean).join(' · ')
+}
+function finishProbe(){
+  const result=status()
+  home()
+  msg.textContent=result
+}
 let session,layer,space,hls,source,mode='',dirty=true,pts=0,ready=false,yaw=0,pitch=0,center=0,recenter=true,notice
 let program,hud,resume=0
 const uniform={}
@@ -54,6 +69,7 @@ async function init(){
   $('#goVR').hidden=!supported
   notice=supported?'单目全景 · 建议先试 4K，卡顿可切换 2K。':'当前浏览器未提供沉浸式 VR，可拖动预览。请使用支持 WebXR 的头显浏览器。'
   if(bridge)notice='兼容模式 · 请先试 2K 全景预览，再进入 VR。'
+  if(probe)notice='画面测试 · 先全景预览，再进入 VR。依次显示蓝底白十字、静帧和视频，约 12 秒后自动返回。'
   msg.textContent=notice
 }
 function upload(){
@@ -71,6 +87,7 @@ function upload(){
   }
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,staging||video)
   if(!ready&&gl.getError()!==gl.NO_ERROR)throw Error('视频纹理上传失败，请降低清晰度')
+  if(report&&mode==='vr')report.uploads++
   ready=true
   const i=Math.min(timeline.fov.length-1,Math.round((video.requestVideoFrameCallback?pts:video.currentTime)*30))
   gl.uniform2f(uniform.texel,1/video.videoWidth,1/video.videoHeight)
@@ -96,8 +113,33 @@ function xrFrame(t,frame){
   if(frame.session!==session||mode!=='vr')return
   try{
     session.requestAnimationFrame(xrFrame)
+    const r=report
+    r.frames++;r.first??=t;r.visibility=session.visibilityState
+    const elapsed=t-r.first
+    if(probe&&elapsed>=12000){finishProbe();return}
     const pose=frame.getViewerPose(space)
-    if(!pose||session.visibilityState==='hidden'){hud.reset();return}
+    if(pose)r.poses++
+    // Exercise the compositor before sampling video or running the panorama shader.
+    if(probe&&elapsed<2200){
+      r.step='图层测试'
+      gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer)
+      gl.clearColor(.03,.24,.55,1)
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+      gl.clearColor(1,1,1,1)
+      gl.enable(gl.SCISSOR_TEST)
+      for(const view of pose?.views||[]){
+        const v=layer.getViewport(view),x=v.x+v.width/2,y=v.y+v.height/2
+        gl.scissor(x-55,y-5,110,10);gl.clear(gl.COLOR_BUFFER_BIT)
+        gl.scissor(x-5,y-55,10,110);gl.clear(gl.COLOR_BUFFER_BIT)
+      }
+      gl.disable(gl.SCISSOR_TEST)
+      r.error ||= gl.getError()
+      return
+    }
+    if(!pose){hud.reset();r.step='等待姿态';return}
+    if(!probe&&timer){clearTimeout(timer);timer=null}
+    const hold=probe&&elapsed<4800&&r.warmed
+    r.step=hold?'预览静帧':'实时视频'
     hud.update(t,pose.transform.matrix)
     if(!session)return
     if(recenter){
@@ -106,14 +148,18 @@ function xrFrame(t,frame){
     }
     // Keep WebKit's video copy off the opaque XR framebuffer.
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
-    upload()
+    if(!hold)upload()
     gl.bindFramebuffer(gl.FRAMEBUFFER,layer.framebuffer)
-    gl.clear(gl.COLOR_BUFFER_BIT)
+    gl.clearColor(0,0,0,1)
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+    gl.useProgram(program)
     for(const view of pose.views){
       const v=layer.getViewport(view),p=view.projectionMatrix
       draw(rotate(view.transform.matrix,center),v.x,v.y,v.width,v.height,p[0],p[5],p[8],p[9])
+      if(ready)r.draws++
       hud.draw(view,v,program)
     }
+    if(probe)r.error ||= gl.getError()
   }catch(e){fail(e)}
 }
 function flat(){
@@ -127,6 +173,7 @@ function flat(){
   }catch(e){fail(e)}
 }
 function home(){
+  clearTimeout(timer);timer=null
   if(video.readyState>=1)resume=video.ended?0:video.currentTime
   $('#restart').hidden=resume<1
   mode='';video.pause();hls?.stopLoad();menu.hidden=false;bar.hidden=true
@@ -174,13 +221,20 @@ enter.onclick=async()=>{
     const xr=await pending
     if(mode!=='vr'){await xr.end();return}
     hud.reset();session=xr
-    xr.addEventListener('end',()=>{if(session===xr){session=null;home();msg.textContent=notice}})
+    report={step:'准备图层',frames:0,poses:0,draws:0,uploads:0,error:0,warmed}
+    timer=setTimeout(()=>{if(session===xr)finishProbe()},probe?15000:12000)
+    xr.addEventListener('end',()=>{if(session===xr){session=null;home();msg.textContent=probe?status():notice}})
     xr.addEventListener('select',toggle)
     xr.addEventListener('squeeze',()=>recenter=true)
-    await gl.makeXRCompatible?.()
-    layer=new XRWebGLLayer(xr,gl,{depth:false,antialias:false})
+    if(!gl.getContextAttributes()?.xrCompatible)await gl.makeXRCompatible?.()
+    if(session!==xr)return
+    layer=new XRWebGLLayer(xr,gl,{alpha:vision,depth:vision,ignoreDepthValues:true,antialias:false,framebufferScaleFactor:vision ? .75 : 1})
+    report.size=layer.framebufferWidth+'×'+layer.framebufferHeight
+    report.step='等待参考空间'
     xr.updateRenderState({baseLayer:layer})
     space=await xr.requestReferenceSpace('local')
+    if(session!==xr)return
+    report.step='等待首帧'
     dirty=true;recenter=true;bar.hidden=true;menu.hidden=true;xr.requestAnimationFrame(xrFrame)
   }catch(e){fail(e)}
 }
