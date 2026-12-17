@@ -1,5 +1,7 @@
 # RANGER XR · 星际穿越 360°
 
+**简体中文** · [English](README.en.md)
+
 在 PICO 或 Apple Vision Pro 里坐进驾驶舱，转头看向舷窗、仪表盘和身后。约 5 分钟的全景旅程，打开头显浏览器就能观看，无需安装应用或连接电脑。
 
 **[PICO 直接观看](https://ranger-xr.vercel.app/pico)**　·　**[Vision Pro 直接观看](https://ranger-xr.vercel.app/vision-pro)**　·　[电脑 / 手机全景预览](https://ranger-xr.vercel.app/)
