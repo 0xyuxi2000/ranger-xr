@@ -6,6 +6,8 @@
 
 ## 体验
 
+正式入口：[PICO](https://ranger-xr.vercel.app/pico) · [Apple Vision Pro](https://ranger-xr.vercel.app/vision-pro)。两个入口固定渲染配置，均不启用诊断流程。根地址保留自动选择。独立部署时用 vercel.json 的两条重写规则，或直接使用根地址。
+
 1. 在头显浏览器中直接打开上方 HTTPS 链接。建议先选 4K H.264，面朝正前方点「进入 VR」并允许沉浸式访问。Vision Pro 建议使用 visionOS 2 或更新版本。无法使用沉浸模式时可点「全景预览」拖动观看。
 2. 低头约 45° 停留一秒唤出菜单。转头将白点对准按钮，停留 1.5 秒触发暂停、继续、跳转或水平校准，返回首页需 2 秒。移开取消，抬头收起。使用头部方向，无须眼动权限。支持 WebXR select 暂停和 squeeze 校准。
 3. 优先使用 hls.js，缺少可用的媒体源支持时回退到原生 HLS。5.7K 和 8K 依赖 HEVC Main 10 解码能力及网络。黑屏或卡顿时请退回 4K 或 2K。重新加载页面会清除进度。

@@ -1,1 +1,15 @@
-{"outputDirectory":"web","framework":null}
+{
+  "outputDirectory": "web",
+  "framework": null,
+  "trailingSlash": false,
+  "rewrites": [
+    {
+      "source": "/pico",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/vision-pro",
+      "destination": "/index.html"
+    }
+  ]
+}

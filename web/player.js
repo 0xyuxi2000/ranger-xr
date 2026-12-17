@@ -10,8 +10,11 @@ const bridge=params.get('compat')==='1'
 if(bridge)quality.value='a2'
 const staging=bridge?document.createElement('canvas'):null
 const ctx=staging?.getContext('2d',{alpha:false})
-const probe=params.has('diagnose')
-const vision=apple||probe||params.has('vision')
+const route=location.pathname.replace(/\/$/,'')
+const fixed=route==='/pico'||route==='/vision-pro'
+const probe=!fixed&&params.has('diagnose')
+const vision=fixed?route==='/vision-pro':apple||probe||params.has('vision')
+if(fixed)$('small').textContent='RANGER 2　 /　'+(vision?'VISION PRO':'PICO')
 const gl=canvas.getContext('webgl2',{alpha:vision,depth:vision,antialias:false,xrCompatible:vision})
 let timer,report
 function status(){
@@ -42,7 +45,7 @@ async function init(){
     gl.attachShader(program,shader)
   }
   compile(gl.VERTEX_SHADER,'attribute vec2 p; varying vec2 plane; void main(){plane=p;gl_Position=vec4(p,0.,1.);}')
-  compile(gl.FRAGMENT_SHADER,await (await fetch('atlas.frag')).text())
+  compile(gl.FRAGMENT_SHADER,await (await fetch(new URL('./atlas.frag',import.meta.url))).text())
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
   gl.useProgram(program)
